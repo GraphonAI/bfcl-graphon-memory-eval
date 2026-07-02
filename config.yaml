@@ -1,0 +1,73 @@
+# Configuration for the BFCL V4 Memory -> Graphon evaluation harness.
+# Environment variables (see .env.example) take precedence for secrets.
+
+# ---------------------------------------------------------------------------
+# Data locations
+# ---------------------------------------------------------------------------
+data:
+  # Where the harness reads/writes the BFCL memory files. download_bfcl_data.py
+  # ensures the required files exist under this directory.
+  data_dir: ./data
+
+  # Optional: path to a local BFCL / gorilla repo checkout. When set,
+  # download_bfcl_data.py copies the files from here instead of downloading.
+  # The files are expected at:
+  #   <bfcl_repo_path>/berkeley-function-call-leaderboard/bfcl_eval/data/...
+  # or  <bfcl_repo_path>/bfcl_eval/data/...
+  bfcl_repo_path: null
+
+  # Remote source used when no local repo is available.
+  github_repo: ShishirPatil/gorilla
+  github_branch: main
+  github_subdir: berkeley-function-call-leaderboard
+
+# ---------------------------------------------------------------------------
+# Graphon backend
+# ---------------------------------------------------------------------------
+graphon:
+  # base_url is optional; leave null to use the SDK default. Env GRAPHON_BASE_URL
+  # overrides this value.
+  base_url: null
+  group_name_prefix: "bfcl-v4-memory"
+  # Local cache mapping scenario -> group_id so reruns skip re-uploading.
+  groups_cache_file: .graphon_groups_cache.json
+  # Max seconds to wait for a group's graph build to finish.
+  build_timeout_seconds: 3600
+  # How the JSON corpus is rendered before upload (Graphon indexes documents,
+  # not raw JSON): "md" (markdown) or "pdf".
+  ingest_format: md
+  # Query knobs.
+  reasoning_effort: standard   # "standard" | "ultra"
+  retrieval_k: 8
+
+# ---------------------------------------------------------------------------
+# Fixed answer LLM
+# ---------------------------------------------------------------------------
+model:
+  # Env OPENAI_MODEL overrides this.
+  name: gpt-4o-mini
+  temperature: 0.0
+  max_tokens: 256
+
+# ---------------------------------------------------------------------------
+# How to turn a backend response into a candidate answer.
+#   direct           -> use the answer the backend already produced (Graphon only)
+#   llm_from_context -> feed retrieved context to the fixed LLM and use its answer
+# ---------------------------------------------------------------------------
+graphon_answer_mode: llm_from_context
+
+# ---------------------------------------------------------------------------
+# Evaluation / scoring
+# ---------------------------------------------------------------------------
+evaluation:
+  # "relaxed" (normalized containment match) or "strict" (normalized exact match).
+  match_mode: relaxed
+
+# ---------------------------------------------------------------------------
+# Cost model (USD per 1,000,000 tokens). Used for cost + score-per-dollar.
+# Set to null to disable cost reporting. Graphon cost is null unless known.
+# ---------------------------------------------------------------------------
+cost:
+  model_input_per_1m: 0.15
+  model_output_per_1m: 0.60
+  graphon_per_query: null

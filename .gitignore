@@ -1,0 +1,22 @@
+# Secrets & local config
+.env
+
+# Downloaded BFCL data (fetch with download_bfcl_data.py)
+data/
+
+# Graphon local state
+.graphon_groups_cache.json
+.graphon_docs/
+
+# Run outputs
+results/*.jsonl
+results/*.csv
+results/*.json
+results/*.md
+results/*.pdf
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/

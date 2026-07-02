@@ -1,0 +1,10 @@
+# Core
+graphon-client>=0.1.0      # Official Graphon Python SDK (https://app.graphon.ai/docs)
+openai>=1.30.0             # OpenAI-compatible chat client (fixed answer LLM)
+PyYAML>=6.0                # config.yaml parsing
+python-dotenv>=1.0.0       # load .env
+
+# Optional but recommended
+tiktoken>=0.7.0            # accurate token counting; harness falls back to a heuristic if missing
+certifi>=2024.2.2         # CA bundle for download_bfcl_data.py (fixes macOS SSL verify errors)
+reportlab>=4.0.0          # PDF rendering for --ingest-format pdf
