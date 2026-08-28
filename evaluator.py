@@ -21,6 +21,10 @@ logger = logging.getLogger("bfcl_eval")
 _PUNCT_RE = re.compile(r"[^\w\s]")
 _WS_RE = re.compile(r"\s+")
 _REGEX_HINT_RE = re.compile(r"(\\d|\\w|\\b|\.\*|\[.+\]|\(\?|\+\)|\{\d)")
+_NEGATION_TOKENS = frozenset({"no", "not", "never", "without"})
+_NEGATED_DESCRIPTORS = frozenset({"incorrect", "wrong", "false"})
+_COPULA_TOKENS = frozenset({"is", "was", "are", "were", "seems", "sounds"})
+_CONTRADICTION_REJECTED = "contradiction_rejected"
 
 
 def normalize(text: str, *, drop_punct: bool = True) -> str:
@@ -38,6 +42,45 @@ def _looks_like_regex(expected: str) -> bool:
     return bool(_REGEX_HINT_RE.search(expected))
 
 
+def _is_scalar_expected(expected: Any) -> bool:
+    """Return whether an expected answer is safe for scalar contradiction checks."""
+    return isinstance(expected, (str, int, float, bool))
+
+
+def _contains_negated_match(pred_norm: str, exp_norm: str) -> bool:
+    """Detect a bounded, explicit negation around a scalar answer occurrence.
+
+    This intentionally handles clear answer-level contradictions only. It is not
+    intended to be a general natural-language entailment check.
+    """
+    expected_tokens = exp_norm.split()
+    predicted_tokens = pred_norm.split()
+    if not expected_tokens:
+        return False
+
+    width = len(expected_tokens)
+    for start in range(len(predicted_tokens) - width + 1):
+        end = start + width
+        if predicted_tokens[start:end] != expected_tokens:
+            continue
+
+        before = predicted_tokens[max(0, start - 3):start]
+        after = predicted_tokens[end:end + 3]
+
+        if any(token in _NEGATION_TOKENS for token in before):
+            return True
+        if after and after[0] in _NEGATED_DESCRIPTORS:
+            return True
+        if (
+            len(after) >= 2
+            and after[0] in _COPULA_TOKENS
+            and after[1] in _NEGATION_TOKENS | _NEGATED_DESCRIPTORS
+        ):
+            return True
+
+    return False
+
+
 def _match_one(predicted: str, expected: Any, *, strict: bool) -> str | None:
     """Return a match_type string if ``predicted`` satisfies ``expected``, else None."""
     # Non-string acceptable answers (numbers, JSON-like): compare stringified.
@@ -47,6 +90,10 @@ def _match_one(predicted: str, expected: Any, *, strict: bool) -> str | None:
         if exp_norm and exp_norm == pred_norm:
             return "normalized_exact"
         if not strict and exp_norm and exp_norm in pred_norm:
+            if _is_scalar_expected(expected) and _contains_negated_match(
+                pred_norm, exp_norm
+            ):
+                return _CONTRADICTION_REJECTED
             return "substring"
         return None
 
@@ -70,6 +117,10 @@ def _match_one(predicted: str, expected: Any, *, strict: bool) -> str | None:
 
     # Relaxed: whole-word containment of the acceptable answer in the prediction.
     if exp_norm and re.search(rf"\b{re.escape(exp_norm)}\b", pred_norm):
+        if _is_scalar_expected(expected) and _contains_negated_match(
+            pred_norm, exp_norm
+        ):
+            return _CONTRADICTION_REJECTED
         return "substring"
     return None
 
@@ -103,18 +154,25 @@ class Evaluator:
         predicted = (predicted_answer or "").strip()
         match_type = "none"
         passed = False
+        saw_contradiction = False
 
         # A model that abstains never counts as correct unless UNKNOWN is expected.
         pred_is_unknown = normalize(predicted) in {"unknown", ""}
 
         for expected in expected_list:
             mt = _match_one(predicted, expected, strict=self.strict)
+            if mt == _CONTRADICTION_REJECTED:
+                saw_contradiction = True
+                continue
             if mt is not None:
                 if pred_is_unknown and normalize(str(expected)) != "unknown":
                     continue
                 match_type = mt
                 passed = True
                 break
+
+        if not passed and saw_contradiction:
+            match_type = _CONTRADICTION_REJECTED
 
         return EvalResult(
             test_id=test_id,
